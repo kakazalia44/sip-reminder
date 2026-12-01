@@ -27,10 +27,10 @@ public class MainActivity extends Activity {
     private String[] navNames={"Текучка","Летопись","Архив","Пропасть","Цех"};
     private final String[] categoryNames={"Личное","Работа","Дом","Здоровье","Покупки"};
     private final int[] palette={0xff6aa6d8,0xff78b88b,0xffd69a55,0xffb28bd4,0xffd47c87,0xff8c9aa8};
-    private Calendar calendar=Calendar.getInstance();\n    private Item dragging;
+    private Calendar calendar=Calendar.getInstance();\n    private Calendar selectedCalendarDay=Calendar.getInstance();\n    private Item dragging;
 
     private static class Item {
-        String id,title,description,kind,category,completedDate;
+        String id,title,description,kind,category,completedDate,completionHistory;
         long time,completedAt;
         boolean daily,archived;
         int color;
@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
                 Item i=new Item(o.getString("id"),o.optString("title",""),o.optString("description",""),o.optLong("time"));
                 i.kind=o.optString("kind","task");i.daily=o.optBoolean("daily",false);i.archived=o.optBoolean("archived",false);
                 i.category=o.optString("category","");i.color=o.optInt("color",palette[0]);i.completedDate=o.optString("completedDate","");
-                i.completedAt=o.optLong("completedAt",0);items.add(i);
+                i.completedAt=o.optLong("completedAt",0);i.completionHistory=o.optString("completionHistory","[]");items.add(i);
             }
         } catch(Exception ignored) {}
     }
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
         try { for(Item i:items) {
             JSONObject o=new JSONObject();o.put("id",i.id);o.put("title",i.title);o.put("description",i.description);o.put("time",i.time);
             o.put("kind",i.kind);o.put("daily",i.daily);o.put("archived",i.archived);o.put("category",i.category);o.put("color",i.color);
-            o.put("completedDate",i.completedDate);o.put("completedAt",i.completedAt);a.put(o);
+            o.put("completedDate",i.completedDate);o.put("completedAt",i.completedAt);o.put("completionHistory",i.completionHistory);a.put(o);
         }}catch(Exception ignored){}
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString(KEY_ITEMS,a.toString()).putString("main_title",mainTitle).putString("archive_title",archiveTitle).apply();
     }
@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
     }
     private void complete(Item i) {
-        if(i.daily) {String today=dayKey(System.currentTimeMillis());i.completedDate=today;save();showPage();}
+        if(i.daily) {long now=System.currentTimeMillis();String today=dayKey(now);i.completedDate=today;try{JSONArray history=new JSONArray(i.completionHistory);history.put(now);i.completionHistory=history.toString();}catch(Exception ignored){}save();showPage();}
         else {cancel(i);i.completedAt=System.currentTimeMillis();save();showPage();}
     }
     private void itemActions(Item i) {
@@ -195,26 +195,41 @@ public class MainActivity extends Activity {
         }));dialog.show();
     }
     private void showSeparatorDialog(boolean archived,Item edit) {
-        EditText label=field("Название разделителя");if(edit!=null)label.setText(edit.title);
-        final int[] c={edit==null?palette[0]:edit.color};
-        new AlertDialog.Builder(this).setTitle("Разделитель").setView(label).setNeutralButton("Цвет",(d,w)->new AlertDialog.Builder(this).setItems(new String[]{"Голубой","Зелёный","Оранжевый","Фиолетовый","Розовый","Серый"},(x,y)->{c[0]=palette[y];showSeparatorDialog(archived,edit);}).show())
-        .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{String s=label.getText().toString().trim();if(s.isEmpty())return;if(edit==null){Item i=new Item(UUID.randomUUID().toString(),s,"",0);i.kind="separator";i.archived=archived;i.color=c[0];items.add(i);}else{edit.title=s;edit.color=c[0];}save();showPage();}).show();
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(20),dp(8),dp(20),0);
+        EditText label=field("Название разделителя");if(edit!=null)label.setText(edit.title);form.addView(label,lp(-1,dp(52)));
+        final int[] chosen={edit==null?palette[0]:edit.color};
+        Button color=new Button(this);color.setAllCaps(false);color.setText("Выбрать цвет");form.addView(color,lp(-1,dp(46)));
+        color.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Цвет разделителя").setItems(new String[]{"Голубой","Зелёный","Оранжевый","Фиолетовый","Розовый","Серый"},(d,w)->{chosen[0]=palette[w];color.setText("Цвет выбран ✓");}).show());
+        new AlertDialog.Builder(this).setTitle("Разделитель").setView(form).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{
+            String s=label.getText().toString().trim();if(s.isEmpty())return;
+            if(edit==null){Item i=new Item(UUID.randomUUID().toString(),s,"",0);i.kind="separator";i.archived=archived;i.color=chosen[0];items.add(i);}
+            else{edit.title=s;edit.color=chosen[0];}
+            save();showPage();
+        }).show();
     }
     private void separatorActions(Item i){new AlertDialog.Builder(this).setTitle(i.title).setItems(new String[]{"Изменить","Удалить"},(d,w)->{if(w==0)showSeparatorDialog(i.archived,i);else{items.remove(i);save();showPage();}}).show();}
     private void calendarPage() {
-        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);Button prev=new Button(this),next=new Button(this);prev.setText("‹");next.setText("›");
+        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
+        Button prev=new Button(this),next=new Button(this);prev.setText("‹");next.setText("›");
         TextView month=text(new SimpleDateFormat("LLLL yyyy",new Locale("ru")).format(calendar.getTime()),16,primary,true);month.setGravity(Gravity.CENTER);
         controls.addView(prev);controls.addView(month,new LinearLayout.LayoutParams(0,dp(48),1));controls.addView(next);content.addView(controls);
-        prev.setOnClickListener(v->{calendar.add(Calendar.MONTH,-1);showPage();});next.setOnClickListener(v->{calendar.add(Calendar.MONTH,1);showPage();});
-        Calendar c=(Calendar)calendar.clone();c.set(Calendar.DAY_OF_MONTH,1);int first=(c.get(Calendar.DAY_OF_WEEK)+5)%7;int days=c.getActualMaximum(Calendar.DAY_OF_MONTH);
+        prev.setOnClickListener(v->{calendar.add(Calendar.MONTH,-1);selectedCalendarDay.setTimeInMillis(calendar.getTimeInMillis());showPage();});
+        next.setOnClickListener(v->{calendar.add(Calendar.MONTH,1);selectedCalendarDay.setTimeInMillis(calendar.getTimeInMillis());showPage();});
+        Calendar first=(Calendar)calendar.clone();first.set(Calendar.DAY_OF_MONTH,1);int offset=(first.get(Calendar.DAY_OF_WEEK)+5)%7;int days=first.getActualMaximum(Calendar.DAY_OF_MONTH);
         GridLayout grid=new GridLayout(this);grid.setColumnCount(7);String[] wd={"Пн","Вт","Ср","Чт","Пт","Сб","Вс"};
-        for(String d:wd){TextView t=text(d,11,muted,true);t.setGravity(Gravity.CENTER);grid.addView(t,new GridLayout.LayoutParams());}
-        for(int x=0;x<first;x++)grid.addView(new TextView(this),new GridLayout.LayoutParams());
-        for(int day=1;day<=days;day++){final int n=day;TextView t=text(""+day,13,primary,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(10),0,dp(10));t.setBackground(round(surface,8));GridLayout.LayoutParams gp=new GridLayout.LayoutParams();gp.width=0;gp.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);gp.setMargins(dp(2),dp(2),dp(2),dp(2));grid.addView(t,gp);}
-        LinearLayout.LayoutParams gp=lp(-1,-2);gp.topMargin=dp(12);content.addView(grid,gp);
-        TextView hint=text("Дела на выбранную дату отображаются в списке ниже.",12,muted,false);LinearLayout.LayoutParams hp=lp(-1,-2);hp.topMargin=dp(14);content.addView(hint,hp);
+        for(String d:wd){TextView t=text(d,11,muted,true);t.setGravity(Gravity.CENTER);GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=0;p.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);grid.addView(t,p);}
+        for(int x=0;x<offset;x++){TextView blank=text("",10,muted,false);GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=0;p.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);grid.addView(blank,p);}
+        for(int day=1;day<=days;day++){final int n=day;Calendar date=(Calendar)calendar.clone();date.set(Calendar.DAY_OF_MONTH,day);
+            boolean selected=date.get(Calendar.YEAR)==selectedCalendarDay.get(Calendar.YEAR)&&date.get(Calendar.MONTH)==selectedCalendarDay.get(Calendar.MONTH)&&date.get(Calendar.DAY_OF_MONTH)==selectedCalendarDay.get(Calendar.DAY_OF_MONTH);
+            TextView cell=text(""+day,13,selected?Color.WHITE:primary,selected);cell.setGravity(Gravity.CENTER);cell.setPadding(0,dp(11),0,dp(11));cell.setBackground(round(selected?accent:surface,9));
+            GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=0;p.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);p.setMargins(dp(2),dp(2),dp(2),dp(2));grid.addView(cell,p);
+            cell.setOnClickListener(v->{selectedCalendarDay.setTimeInMillis(calendar.getTimeInMillis());selectedCalendarDay.set(Calendar.DAY_OF_MONTH,n);showPage();});
+        }
+        LinearLayout.LayoutParams gp=lp(-1,-2);gp.topMargin=dp(10);content.addView(grid,gp);
+        TextView selectedLabel=text(new SimpleDateFormat("d MMMM yyyy",new Locale("ru")).format(selectedCalendarDay.getTime()),15,primary,true);LinearLayout.LayoutParams sl=lp(-1,-2);sl.topMargin=dp(16);content.addView(selectedLabel,sl);
         ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){Calendar ic=Calendar.getInstance();ic.setTimeInMillis(i.time);if(ic.get(Calendar.YEAR)==calendar.get(Calendar.YEAR)&&ic.get(Calendar.MONTH)==calendar.get(Calendar.MONTH))addCard(list,i);}
+        boolean any=false;for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){Calendar due=Calendar.getInstance();due.setTimeInMillis(i.time);if(due.get(Calendar.YEAR)==selectedCalendarDay.get(Calendar.YEAR)&&due.get(Calendar.MONTH)==selectedCalendarDay.get(Calendar.MONTH)&&due.get(Calendar.DAY_OF_MONTH)==selectedCalendarDay.get(Calendar.DAY_OF_MONTH)){addCard(list,i);any=true;}}
+        if(!any)emptyState(list,"На эту дату дел пока нет");
     }
     private void settingsPage() {
         ScrollView scroll=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(1);scroll.addView(box);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
