@@ -27,7 +27,9 @@ public class MainActivity extends Activity {
     private String[] navNames={"Текучка","Летопись","Архив","Пропасть","Цех"};
     private final String[] categoryNames={"Личное","Работа","Дом","Здоровье","Покупки"};
     private final int[] palette={0xff6aa6d8,0xff78b88b,0xffd69a55,0xffb28bd4,0xffd47c87,0xff8c9aa8};
-    private Calendar calendar=Calendar.getInstance();\n    private Calendar selectedCalendarDay=Calendar.getInstance();\n    private Item dragging;
+    private Calendar calendar=Calendar.getInstance();
+    private Calendar selectedCalendarDay=Calendar.getInstance();
+    private Item dragging;
 
     private static class Item {
         String id,title,description,kind,category,completedDate,completionHistory;
