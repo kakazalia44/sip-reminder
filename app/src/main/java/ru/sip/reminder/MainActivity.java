@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(page==0||page==2) {
-            TextView dragHint=text("Для сортировки удерживай значок ⠿ слева от дела и перетащи его",11,muted,false);LinearLayout.LayoutParams dh=lp(-1,-2);dh.bottomMargin=dp(10);list.addView(dragHint,0,dh);
+            TextView dragHint=text("Для сортировки удерживай значок ⠿ в правом верхнем углу карточки",11,muted,false);LinearLayout.LayoutParams dh=lp(-1,-2);dh.bottomMargin=dp(10);list.addView(dragHint,0,dh);
             boolean archived=page==2;
             int count=0,done=0;
             String today=dayKey(System.currentTimeMillis());
@@ -147,21 +147,22 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(8);list.addView(line,p);return;
         }
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(6),dp(12),dp(12),dp(12));card.setBackground(round(surface,14));
-        TextView grip=text("⠿",22,muted,true);grip.setGravity(Gravity.CENTER);card.addView(grip,new LinearLayout.LayoutParams(dp(28),dp(44)));grip.setOnLongClickListener(v->{beginDrag(grip,i,card);return true;});
-        TextView emoji=text(i.emoji==null||i.emoji.isEmpty()?"📌":i.emoji,25,primary,false);emoji.setGravity(Gravity.CENTER);card.addView(emoji,new LinearLayout.LayoutParams(dp(38),dp(44)));emoji.setOnClickListener(v->chooseEmoji(i));
+        card.setPadding(dp(12),dp(12),dp(10),dp(12));card.setBackground(round(surface,14));
+        TextView emoji=text(i.emoji==null||i.emoji.isEmpty()?"📌":i.emoji,34,primary,false);emoji.setGravity(Gravity.CENTER);card.addView(emoji,new LinearLayout.LayoutParams(dp(48),dp(54)));emoji.setOnClickListener(v->chooseEmoji(i));
         boolean isDone=i.daily&&dayKey(System.currentTimeMillis()).equals(i.completedDate);
         if(i.completedAt>0)isDone=true;
-        TextView check=text(isDone?"✓":"○",23,isDone?0xff78b88b:muted,true);check.setGravity(Gravity.CENTER);
-        card.addView(check,new LinearLayout.LayoutParams(dp(34),dp(40)));
-        check.setOnClickListener(v->complete(i));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(8);card.addView(body,bp);
-        TextView name=text(i.title,16,isDone?muted:primary,true);if(isDone)name.setPaintFlags(name.getPaintFlags()|16);body.addView(name);
-        if(!i.description.isEmpty()){TextView desc=text(i.description,12,muted,false);desc.setMaxLines(2);body.addView(desc);}
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(10);bp.rightMargin=dp(6);card.addView(body,bp);
+        TextView name=text(i.title,19,isDone?muted:primary,true);if(isDone)name.setPaintFlags(name.getPaintFlags()|16);body.addView(name);
+        if(!i.description.isEmpty()){TextView desc=text(i.description,12,muted,false);desc.setMaxLines(2);LinearLayout.LayoutParams dp=lp(-1,-2);dp.topMargin=dp(2);body.addView(desc,dp);}
         TextView meta=text(i.completedAt>0?"✓ Завершено: "+formatDate(i.completedAt):(i.daily?"↻ Ежедневно · ":"◷ ")+formatDate(i.time),11,muted,false);LinearLayout.LayoutParams mp=lp(-1,-2);mp.topMargin=dp(5);body.addView(meta,mp);
         LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams badgesP=lp(-2,-2);badgesP.topMargin=dp(5);body.addView(badges,badgesP);TextView typeBadge=text(i.daily?"ЕЖЕДНЕВНО":"РАЗОВОЕ",9,0xffd7dce5,true);typeBadge.setPadding(dp(7),dp(4),dp(7),dp(4));typeBadge.setBackground(round(0xff414956,20));badges.addView(typeBadge);if(!i.category.isEmpty()){TextView categoryBadge=text(i.category,9,i.color,true);categoryBadge.setPadding(dp(7),dp(4),dp(7),dp(4));categoryBadge.setBackground(round(0xff38323a,20));LinearLayout.LayoutParams catp=lp(-2,-2);catp.leftMargin=dp(5);badges.addView(categoryBadge,catp);}
-        TextView more=text("⋮",22,muted,true);card.addView(more);more.setOnClickListener(v->itemActions(i));
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);actions.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);card.addView(actions,new LinearLayout.LayoutParams(dp(48),-1));
+        TextView grip=text("⠿",24,muted,true);grip.setGravity(Gravity.CENTER);actions.addView(grip,new LinearLayout.LayoutParams(dp(44),dp(34)));grip.setOnLongClickListener(v->{beginDrag(grip,i,card);return true;});grip.setContentDescription("Перетащить дело");
+        View spacer=new View(this);actions.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(LinearLayout.HORIZONTAL);bottom.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);actions.addView(bottom,new LinearLayout.LayoutParams(-1,dp(42)));
+        CheckBox check=new CheckBox(this);check.setButtonTintList(android.content.res.ColorStateList.valueOf(isDone?0xff78b88b:muted));check.setScaleX(1.35f);check.setScaleY(1.35f);check.setChecked(isDone);check.setPadding(0,0,0,0);bottom.addView(check,new LinearLayout.LayoutParams(dp(32),dp(40)));check.setOnClickListener(v->complete(i));check.setContentDescription("Отметить выполнение");
+        TextView more=text("⋮",25,muted,true);more.setGravity(Gravity.CENTER);bottom.addView(more,new LinearLayout.LayoutParams(dp(28),dp(40)));more.setOnClickListener(v->itemActions(i));more.setContentDescription("Редактировать дело");
         card.setOnClickListener(v->showCreateDialog(i));
         card.setTag(i);card.setOnDragListener((view,event)->handleDrop(view,event));
         LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
@@ -183,7 +184,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void beginDrag(View handle,Item item,View shadowView) {dragging=item;ClipData data=ClipData.newPlainText("item",item.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(shadowView);if(Build.VERSION.SDK_INT>=24)handle.startDragAndDrop(data,shadow,item,0);else handle.startDrag(data,shadow,item,0);}
-    private void chooseEmoji(Item item) {String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};new AlertDialog.Builder(this).setTitle("Иконка дела").setItems(emojis,(d,w)->{item.emoji=emojis[w];save();showPage();}).show();}
+    private void chooseEmoji(Item item) {String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};new AlertDialog.Builder(this).setTitle("Выбрать эмодзи").setItems(emojis,(d,w)->{item.emoji=emojis[w];save();showPage();}).show();}
     private boolean handleDrop(View targetView,DragEvent event) {
         if(event.getAction()==DragEvent.ACTION_DRAG_STARTED)return event.getLocalState() instanceof Item;
         if(event.getAction()==DragEvent.ACTION_DRAG_ENTERED&&targetView.getTag() instanceof Item){targetView.setBackground(round(0xff45404a,14));return true;}
@@ -205,7 +206,7 @@ public class MainActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setPadding(dp(20),dp(5),dp(20),0);form.setOrientation(1);
         EditText title=field("Название дела");if(edit!=null)title.setText(edit.title);form.addView(title,lp(-1,dp(52)));
         EditText description=field("Описание (необязательно)");description.setMinLines(2);if(edit!=null)description.setText(edit.description);form.addView(description,lp(-1,dp(70)));
-        final String[] chosenEmoji={edit==null?"📌":(edit.emoji==null?"📌":edit.emoji)};Button emojiButton=new Button(this);emojiButton.setAllCaps(false);emojiButton.setText("Иконка дела: "+chosenEmoji[0]);form.addView(emojiButton,lp(-1,dp(46)));emojiButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Выбрать иконку").setItems(new String[]{"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"},(d,w)->{String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};chosenEmoji[0]=emojis[w];emojiButton.setText("Иконка дела: "+chosenEmoji[0]);}).show());
+        final String[] chosenEmoji={edit==null?"📌":(edit.emoji==null?"📌":edit.emoji)};Button emojiButton=new Button(this);emojiButton.setAllCaps(false);emojiButton.setText("Эмодзи: "+chosenEmoji[0]);form.addView(emojiButton,lp(-1,dp(46)));emojiButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Выбрать эмодзи").setItems(new String[]{"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"},(d,w)->{String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};chosenEmoji[0]=emojis[w];emojiButton.setText("Эмодзи: "+chosenEmoji[0]);}).show());
         CheckBox daily=new CheckBox(this);daily.setText("Повторять ежедневно");daily.setTextColor(primary);if(edit!=null)daily.setChecked(edit.daily);form.addView(daily);
         EditText category=field("Метка / категория (необязательно)");if(edit!=null)category.setText(edit.category);form.addView(category,lp(-1,dp(50)));
         Button color=new Button(this);color.setText("Выбрать цвет метки");color.setAllCaps(false);form.addView(color,lp(-1,dp(44)));
