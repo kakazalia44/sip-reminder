@@ -20,9 +20,9 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Rename APK
-        run: mkdir -p release && cp app/build/outputs/apk/debug/app-debug.apk release/SiP-0.1.02.apk
+        run: mkdir -p release && cp app/build/outputs/apk/debug/app-debug.apk release/SiP-0.1.03.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: SiP-0.1.02
-          path: release/SiP-0.1.02.apk
+          name: SiP-0.1.03
+          path: release/SiP-0.1.03.apk
           if-no-files-found: error
