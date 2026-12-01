@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ru.sip.reminder'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ru.sip.reminder'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.01'
+    }
+}
