@@ -1,92 +1,276 @@
 package ru.sip.reminder;
 
 import android.app.Activity;
-import android.os.Bundle;
+import android.app.AlertDialog;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
+import java.util.UUID;
+
 public class MainActivity extends Activity {
+    private static final String PREFS = "sip_reminders";
+    private static final String KEY_ITEMS = "items";
     private final int background = Color.rgb(17, 19, 24);
     private final int surface = Color.rgb(29, 32, 39);
     private final int primary = Color.rgb(239, 237, 232);
     private final int muted = Color.rgb(157, 162, 172);
+    private LinearLayout list;
+    private TextView empty;
+    private final ArrayList<Reminder> reminders = new ArrayList<>();
+
+    private static class Reminder {
+        String id, title, description;
+        long time;
+        Reminder(String id, String title, String description, long time) {
+            this.id = id; this.title = title; this.description = description; this.time = time;
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
+        loadReminders();
+        buildScreen();
+    }
 
+    private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(24), dp(22), dp(20));
+        root.setPadding(dp(22), dp(24), dp(22), dp(12));
         root.setBackgroundColor(background);
 
-        TextView title = new TextView(this);
-        title.setText("Мои напоминания");
-        title.setTextColor(primary);
-        title.setTextSize(27);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView title = text("Мои напоминания", 27, primary, true);
         root.addView(title);
+        TextView subtitle = text("СиП · Потомыч и Сейчасыч", 13, muted, false);
+        LinearLayout.LayoutParams sub = params(-2, -2);
+        sub.topMargin = dp(5); sub.bottomMargin = dp(22);
+        root.addView(subtitle, sub);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("СиП · Потомыч и Сейчасыч");
-        subtitle.setTextColor(muted);
-        subtitle.setTextSize(13);
-        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
-        subParams.topMargin = dp(5);
-        subParams.bottomMargin = dp(28);
-        root.addView(subtitle, subParams);
-
-        LinearLayout empty = new LinearLayout(this);
-        empty.setOrientation(LinearLayout.VERTICAL);
-        empty.setGravity(Gravity.CENTER);
-        empty.setPadding(dp(20), dp(28), dp(20), dp(28));
-        empty.setBackgroundColor(surface);
-        TextView symbol = new TextView(this);
-        symbol.setText("⌛");
-        symbol.setTextSize(42);
-        symbol.setGravity(Gravity.CENTER);
-        empty.addView(symbol);
-        TextView message = new TextView(this);
-        message.setText("Пока ничего не запланировано");
-        message.setTextColor(primary);
-        message.setTextSize(17);
-        message.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        message.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams msgParams = new LinearLayout.LayoutParams(-1, -2);
-        msgParams.topMargin = dp(12);
-        empty.addView(message, msgParams);
-        TextView hint = new TextView(this);
-        hint.setText("Добавь первое напоминание —\nПотомыч и Сейчасыч присмотрят за временем.");
-        hint.setTextColor(muted);
-        hint.setTextSize(13);
-        hint.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
-        hintParams.topMargin = dp(8);
-        empty.addView(hint, hintParams);
-        LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(-1, -2);
-        root.addView(empty, emptyParams);
+        ScrollView scroll = new ScrollView(this);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         Button add = new Button(this);
         add.setText("＋  Добавить напоминание");
         add.setAllCaps(false);
         add.setTextSize(15);
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, dp(54));
-        addParams.topMargin = dp(18);
-        root.addView(add, addParams);
-        add.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Первое напоминание")
-                .setMessage("Форма создания напоминаний будет добавлена следующим этапом. Сейчас заложена основа приложения и сборки.")
-                .setPositiveButton("Понятно", null)
-                .show());
-
+        root.addView(add, params(-1, dp(54)));
+        add.setOnClickListener(v -> showCreateDialog());
         setContentView(root);
+        renderList();
     }
 
-    private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
+    private void renderList() {
+        list.removeAllViews();
+        if (reminders.isEmpty()) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(18), dp(28), dp(18), dp(28));
+            card.setBackground(roundRect(surface, 16));
+            TextView symbol = text("⌛", 42, primary, false);
+            symbol.setGravity(Gravity.CENTER);
+            card.addView(symbol, params(-1, -2));
+            TextView message = text("Пока ничего не запланировано", 17, primary, true);
+            message.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams mp = params(-1, -2); mp.topMargin = dp(12);
+            card.addView(message, mp);
+            TextView hint = text("Добавь первое напоминание —\nПотомыч и Сейчасыч присмотрят за временем.", 13, muted, false);
+            hint.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams hp = params(-1, -2); hp.topMargin = dp(8);
+            card.addView(hint, hp);
+            list.addView(card);
+            return;
+        }
+        for (Reminder reminder : reminders) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            card.setBackground(roundRect(surface, 14));
+            TextView name = text(reminder.title, 17, primary, true);
+            card.addView(name);
+            if (!reminder.description.isEmpty()) {
+                TextView description = text(reminder.description, 13, muted, false);
+                description.setMaxLines(2);
+                LinearLayout.LayoutParams dp = params(-1, -2); dp.topMargin = dp(5);
+                card.addView(description, dp);
+            }
+            TextView when = text("◷  " + formatDate(reminder.time), 12, muted, false);
+            LinearLayout.LayoutParams wp = params(-1, -2); wp.topMargin = dp(9);
+            card.addView(when, wp);
+            card.setOnClickListener(v -> showDetails(reminder));
+            card.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this).setTitle("Удалить напоминание?")
+                        .setMessage(reminder.title)
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Удалить", (d, w) -> {
+                            reminders.remove(reminder); saveReminders(); renderList();
+                        }).show();
+                return true;
+            });
+            LinearLayout.LayoutParams cp = params(-1, -2);
+            cp.bottomMargin = dp(10);
+            list.addView(card, cp);
+        }
+    }
+
+    private void showCreateDialog() {
+        Calendar selected = Calendar.getInstance();
+        selected.add(Calendar.HOUR_OF_DAY, 1);
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(22), dp(8), dp(22), 0);
+        EditText title = new EditText(this);
+        title.setSingleLine(true);
+        title.setHint("Например, позвонить врачу");
+        title.setTextColor(primary);
+        title.setHintTextColor(muted);
+        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        form.addView(title, params(-1, dp(54)));
+
+        EditText description = new EditText(this);
+        description.setHint("Описание (необязательно)");
+        description.setTextColor(primary);
+        description.setHintTextColor(muted);
+        description.setMinLines(2);
+        description.setMaxLines(3);
+        description.setGravity(Gravity.TOP);
+        description.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        form.addView(description, params(-1, dp(76)));
+
+        Button dateButton = new Button(this);
+        dateButton.setAllCaps(false);
+        updateDateButton(dateButton, selected);
+        LinearLayout.LayoutParams dateParams = params(-1, dp(48));
+        dateParams.topMargin = dp(8);
+        form.addView(dateButton, dateParams);
+        dateButton.setOnClickListener(v -> {
+            DatePickerDialog datePicker = new DatePickerDialog(this, (view, year, month, day) -> {
+                selected.set(Calendar.YEAR, year);
+                selected.set(Calendar.MONTH, month);
+                selected.set(Calendar.DAY_OF_MONTH, day);
+                new TimePickerDialog(this, (timeView, hour, minute) -> {
+                    selected.set(Calendar.HOUR_OF_DAY, hour);
+                    selected.set(Calendar.MINUTE, minute);
+                    selected.set(Calendar.SECOND, 0);
+                    updateDateButton(dateButton, selected);
+                }, selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), true).show();
+                updateDateButton(dateButton, selected);
+            }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH));
+            datePicker.show();
+        });
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Новое напоминание")
+                .setView(form)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = title.getText().toString().trim();
+            if (name.isEmpty()) {
+                title.setError("Укажи название");
+                return;
+            }
+            if (selected.getTimeInMillis() <= System.currentTimeMillis()) {
+                new AlertDialog.Builder(this).setMessage("Выбранное время уже прошло. Выбери будущее время.")
+                        .setPositiveButton("Понятно", null).show();
+                return;
+            }
+            reminders.add(new Reminder(UUID.randomUUID().toString(), name,
+                    description.getText().toString().trim(), selected.getTimeInMillis()));
+            saveReminders();
+            renderList();
+            dialog.dismiss();
+        }));
+        dialog.show();
+    }
+
+    private void updateDateButton(Button button, Calendar calendar) {
+        button.setText("◷  " + formatDate(calendar.getTimeInMillis()));
+    }
+
+    private void showDetails(Reminder reminder) {
+        String message = reminder.description.isEmpty() ? formatDate(reminder.time)
+                : reminder.description + "\n\n" + formatDate(reminder.time);
+        new AlertDialog.Builder(this).setTitle(reminder.title).setMessage(message)
+                .setPositiveButton("Закрыть", null).show();
+    }
+
+    private void loadReminders() {
+        reminders.clear();
+        try {
+            JSONArray array = new JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ITEMS, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                reminders.add(new Reminder(item.getString("id"), item.getString("title"),
+                        item.optString("description", ""), item.getLong("time")));
+            }
+        } catch (Exception ignored) { reminders.clear(); }
+    }
+
+    private void saveReminders() {
+        JSONArray array = new JSONArray();
+        try {
+            for (Reminder item : reminders) {
+                JSONObject object = new JSONObject();
+                object.put("id", item.id);
+                object.put("title", item.title);
+                object.put("description", item.description);
+                object.put("time", item.time);
+                array.put(object);
+            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_ITEMS, array.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private String formatDate(long time) {
+        return new SimpleDateFormat("d MMM, HH:mm", new Locale("ru")).format(new Date(time));
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value); view.setTextSize(size); view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private LinearLayout.LayoutParams params(int width, int height) {
+        return new LinearLayout.LayoutParams(width, height);
+    }
+
+    private GradientDrawable roundRect(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color); drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
 }
