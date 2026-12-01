@@ -1,6 +1,15 @@
 package ru.sip.reminder;
 
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
@@ -31,6 +40,8 @@ import java.util.UUID;
 public class MainActivity extends Activity {
     private static final String PREFS = "sip_reminders";
     private static final String KEY_ITEMS = "items";
+    private static final String CHANNEL_ID = "sip_reminders";
+    private static final int REQUEST_NOTIFICATIONS = 701;
     private final int background = Color.rgb(17, 19, 24);
     private final int surface = Color.rgb(29, 32, 39);
     private final int primary = Color.rgb(239, 237, 232);
@@ -51,7 +62,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(background);
         getWindow().setNavigationBarColor(background);
+        createNotificationChannel();
         loadReminders();
+        for (Reminder reminder : reminders) scheduleReminder(reminder);
+        requestNotificationPermission();
         buildScreen();
     }
 
@@ -128,7 +142,7 @@ public class MainActivity extends Activity {
                         .setMessage(reminder.title)
                         .setNegativeButton("Отмена", null)
                         .setPositiveButton("Удалить", (d, w) -> {
-                            reminders.remove(reminder); saveReminders(); renderList();
+                            cancelReminder(reminder); reminders.remove(reminder); saveReminders(); renderList();
                         }).show();
                 return true;
             });
@@ -202,9 +216,12 @@ public class MainActivity extends Activity {
                         .setPositiveButton("Понятно", null).show();
                 return;
             }
-            reminders.add(new Reminder(UUID.randomUUID().toString(), name,
-                    description.getText().toString().trim(), selected.getTimeInMillis()));
+            Reminder reminder = new Reminder(UUID.randomUUID().toString(), name,
+                    description.getText().toString().trim(), selected.getTimeInMillis());
+            reminders.add(reminder);
+            scheduleReminder(reminder);
             saveReminders();
+            askForExactAlarmAccessIfNeeded();
             renderList();
             dialog.dismiss();
         }));
@@ -220,6 +237,81 @@ public class MainActivity extends Activity {
                 : reminder.description + "\n\n" + formatDate(reminder.time);
         new AlertDialog.Builder(this).setTitle(reminder.title).setMessage(message)
                 .setPositiveButton("Закрыть", null).show();
+    }
+
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Напоминания СиП",
+                    NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Уведомления о запланированных делах");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+        }
+    }
+
+    private void askForExactAlarmAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (!manager.canScheduleExactAlarms()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Точные напоминания")
+                        .setMessage("Чтобы СиП мог показывать уведомления почти точно в выбранное время, разреши приложению «Будильники и напоминания» в настройках. Без разрешения Android может доставить уведомление с задержкой.")
+                        .setNegativeButton("Позже", null)
+                        .setPositiveButton("Открыть настройки", (d, w) -> {
+                            Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:" + getPackageName()));
+                            startActivity(intent);
+                        }).show();
+            }
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT >= 31) {
+            AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (manager.canScheduleExactAlarms()) {
+                for (Reminder reminder : reminders) scheduleReminder(reminder);
+            }
+        }
+    }
+
+    private void scheduleReminder(Reminder reminder) {
+        if (reminder.time <= System.currentTimeMillis()) return;
+        AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
+        PendingIntent pending = reminderPendingIntent(reminder, PendingIntent.FLAG_UPDATE_CURRENT);
+        if (Build.VERSION.SDK_INT >= 31 && manager.canScheduleExactAlarms()) {
+            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.time, pending);
+        } else {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.time, pending);
+        }
+    }
+
+    private void cancelReminder(Reminder reminder) {
+        AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
+        PendingIntent pending = reminderPendingIntent(reminder, PendingIntent.FLAG_NO_CREATE);
+        if (pending != null) {
+            manager.cancel(pending);
+            pending.cancel();
+        }
+    }
+
+    private PendingIntent reminderPendingIntent(Reminder reminder, int extraFlags) {
+        Intent intent = new Intent(this, ReminderReceiver.class);
+        intent.putExtra("id", reminder.id);
+        intent.putExtra("title", reminder.title);
+        intent.putExtra("description", reminder.description);
+        int flags = extraFlags;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(this, reminder.id.hashCode(), intent, flags);
     }
 
     private void loadReminders() {
