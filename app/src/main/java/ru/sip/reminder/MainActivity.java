@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
         nav.setPadding(0,dp(7),0,dp(7));nav.setBackgroundColor(bg);
         root.addView(nav,new LinearLayout.LayoutParams(-1,dp(62)));
         setContentView(root);
+        root.setOnApplyWindowInsetsListener((view,insets)->{int bottom=Build.VERSION.SDK_INT>=30?insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom:insets.getSystemWindowInsetBottom();int top=Build.VERSION.SDK_INT>=30?insets.getInsets(android.view.WindowInsets.Type.statusBars()).top:insets.getSystemWindowInsetTop();root.setPadding(dp(20),dp(18)+top,dp(20),0);nav.setPadding(0,dp(7),0,dp(7)+bottom);ViewGroup.LayoutParams np=nav.getLayoutParams();np.height=dp(62)+bottom;nav.setLayoutParams(np);return insets;});
+        root.requestApplyInsets();
         showPage();buildNav();
     }
     private void showPage() {
@@ -139,7 +141,7 @@ public class MainActivity extends Activity {
             View stripe=new View(this);stripe.setBackgroundColor(i.color);line.addView(stripe,new LinearLayout.LayoutParams(dp(4),dp(25)));
             TextView label=text(i.title,14,i.color,true);LinearLayout.LayoutParams t=lp(0,-2);t.weight=1;t.leftMargin=dp(10);line.addView(label,t);
             TextView edit=text("⋯",23,muted,true);line.addView(edit);edit.setOnClickListener(v->separatorActions(i));
-            line.setTag(i);line.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(line);if(Build.VERSION.SDK_INT>=24)line.startDragAndDrop(data,shadow,i,0);else line.startDrag(data,shadow,i,0);return true;});
+            line.setTag(i);line.setOnDragListener((view,event)->handleDrop(view,event));line.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(line);if(Build.VERSION.SDK_INT>=24)line.startDragAndDrop(data,shadow,i,0);else line.startDrag(data,shadow,i,0);return true;});
             LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(8);list.addView(line,p);return;
         }
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
@@ -157,7 +159,7 @@ public class MainActivity extends Activity {
         LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams badgesP=lp(-2,-2);badgesP.topMargin=dp(5);body.addView(badges,badgesP);TextView typeBadge=text(i.daily?"ЕЖЕДНЕВНО":"РАЗОВОЕ",9,0xffd7dce5,true);typeBadge.setPadding(dp(7),dp(4),dp(7),dp(4));typeBadge.setBackground(round(0xff414956,20));badges.addView(typeBadge);if(!i.category.isEmpty()){TextView categoryBadge=text(i.category,9,i.color,true);categoryBadge.setPadding(dp(7),dp(4),dp(7),dp(4));categoryBadge.setBackground(round(0xff38323a,20));LinearLayout.LayoutParams catp=lp(-2,-2);catp.leftMargin=dp(5);badges.addView(categoryBadge,catp);}
         TextView more=text("⋮",22,muted,true);card.addView(more);more.setOnClickListener(v->itemActions(i));
         card.setOnClickListener(v->showCreateDialog(i));
-        card.setTag(i);card.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(card);if(Build.VERSION.SDK_INT>=24)card.startDragAndDrop(data,shadow,i,0);else card.startDrag(data,shadow,i,0);return true;});
+        card.setTag(i);card.setOnDragListener((view,event)->handleDrop(view,event));card.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(card);if(Build.VERSION.SDK_INT>=24)card.startDragAndDrop(data,shadow,i,0);else card.startDrag(data,shadow,i,0);return true;});
         LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
     }
     private void complete(Item i) {
@@ -176,6 +178,18 @@ public class MainActivity extends Activity {
             else new AlertDialog.Builder(this).setMessage("Удалить дело без возможности восстановления?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{cancel(i);items.remove(i);save();showPage();}).show();
         }).show();
     }
+    private boolean handleDrop(View targetView,DragEvent event) {
+        if(event.getAction()==DragEvent.ACTION_DROP&&event.getLocalState() instanceof Item&&targetView.getTag() instanceof Item) {
+            Item source=(Item)event.getLocalState(),target=(Item)targetView.getTag();
+            if(source!=target&&source.archived==target.archived) {
+                int from=items.indexOf(source),to=items.indexOf(target);
+                if(from>=0&&to>=0){items.remove(from);if(from<to)to--;items.add(to,source);save();showPage();}
+            }
+            dragging=null;
+        }
+        return true;
+    }
+
     private void showCreateDialog(Item edit) {
         Calendar selected=Calendar.getInstance();if(edit!=null)selected.setTimeInMillis(edit.time);else selected.add(Calendar.HOUR_OF_DAY,1);
         LinearLayout form=new LinearLayout(this);form.setPadding(dp(20),dp(5),dp(20),0);form.setOrientation(1);
@@ -230,7 +244,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams gp=lp(-1,-2);gp.topMargin=dp(10);content.addView(grid,gp);
         TextView selectedLabel=text(new SimpleDateFormat("d MMMM yyyy",new Locale("ru")).format(selectedCalendarDay.getTime()),15,primary,true);LinearLayout.LayoutParams sl=lp(-1,-2);sl.topMargin=dp(16);content.addView(selectedLabel,sl);
         ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        boolean any=false;for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){Calendar due=Calendar.getInstance();due.setTimeInMillis(i.time);if(due.get(Calendar.YEAR)==selectedCalendarDay.get(Calendar.YEAR)&&due.get(Calendar.MONTH)==selectedCalendarDay.get(Calendar.MONTH)&&due.get(Calendar.DAY_OF_MONTH)==selectedCalendarDay.get(Calendar.DAY_OF_MONTH)){addCard(list,i);any=true;}}
+        boolean any=false;for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){Calendar due=Calendar.getInstance();due.setTimeInMillis(i.time);boolean matches=due.get(Calendar.YEAR)==selectedCalendarDay.get(Calendar.YEAR)&&due.get(Calendar.MONTH)==selectedCalendarDay.get(Calendar.MONTH)&&due.get(Calendar.DAY_OF_MONTH)==selectedCalendarDay.get(Calendar.DAY_OF_MONTH);if(i.daily){Calendar dueDay=(Calendar)due.clone();dueDay.set(Calendar.HOUR_OF_DAY,0);dueDay.set(Calendar.MINUTE,0);dueDay.set(Calendar.SECOND,0);dueDay.set(Calendar.MILLISECOND,0);Calendar chosen=(Calendar)selectedCalendarDay.clone();chosen.set(Calendar.HOUR_OF_DAY,0);chosen.set(Calendar.MINUTE,0);chosen.set(Calendar.SECOND,0);chosen.set(Calendar.MILLISECOND,0);matches=!chosen.before(dueDay);}if(matches){addCard(list,i);any=true;}}
         if(!any)emptyState(list,"На эту дату дел пока нет");
     }
     private void settingsPage() {
