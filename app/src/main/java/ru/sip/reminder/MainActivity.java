@@ -32,13 +32,13 @@ public class MainActivity extends Activity {
     private Item dragging;
 
     private static class Item {
-        String id,title,description,kind,category,completedDate,completionHistory;
+        String id,title,description,kind,category,completedDate,completionHistory,emoji;
         long time,completedAt;
         boolean daily,archived;
         int color;
         Item(String id,String title,String description,long time) {
             this.id=id;this.title=title;this.description=description;this.time=time;
-            kind="task";category="";completedDate="";color=0xff6aa6d8;
+            kind="task";category="";completedDate="";completionHistory="[]";emoji="📌";color=0xff6aa6d8;
         }
     }
 
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
                 JSONObject o=a.getJSONObject(n);
                 Item i=new Item(o.getString("id"),o.optString("title",""),o.optString("description",""),o.optLong("time"));
                 i.kind=o.optString("kind","task");i.daily=o.optBoolean("daily",false);i.archived=o.optBoolean("archived",false);
-                i.category=o.optString("category","");i.color=o.optInt("color",palette[0]);i.completedDate=o.optString("completedDate","");
+                i.category=o.optString("category","");i.emoji=o.optString("emoji","📌");i.color=o.optInt("color",palette[0]);i.completedDate=o.optString("completedDate","");
                 i.completedAt=o.optLong("completedAt",0);i.completionHistory=o.optString("completionHistory","[]");items.add(i);
             }
         } catch(Exception ignored) {}
@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         JSONArray a=new JSONArray();
         try { for(Item i:items) {
             JSONObject o=new JSONObject();o.put("id",i.id);o.put("title",i.title);o.put("description",i.description);o.put("time",i.time);
-            o.put("kind",i.kind);o.put("daily",i.daily);o.put("archived",i.archived);o.put("category",i.category);o.put("color",i.color);
+            o.put("kind",i.kind);o.put("daily",i.daily);o.put("archived",i.archived);o.put("category",i.category);o.put("emoji",i.emoji);o.put("color",i.color);
             o.put("completedDate",i.completedDate);o.put("completedAt",i.completedAt);o.put("completionHistory",i.completionHistory);a.put(o);
         }}catch(Exception ignored){}
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString(KEY_ITEMS,a.toString()).putString("main_title",mainTitle).putString("archive_title",archiveTitle).apply();
@@ -97,9 +97,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp=lp(-2,-2);sp.topMargin=dp(4);sp.bottomMargin=dp(16);content.addView(sub,sp);
         if(page==4){settingsPage();return;}
         if(page==1){calendarPage();return;}
-        ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setOnDragListener((view,event)->{if(event.getAction()==DragEvent.ACTION_DROP&&dragging!=null&&event.getLocalState() instanceof Item){Item target=(Item)event.getLocalState();if(target!=dragging&&target.archived==dragging.archived){int from=items.indexOf(dragging),to=items.indexOf(target);if(from>=0&&to>=0){items.remove(from);items.add(Math.min(to,items.size()),dragging);save();showPage();} }dragging=null;return true;}return true;});scroll.addView(list);
+        ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
         content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         if(page==0||page==2) {
+            TextView dragHint=text("Для сортировки удерживай значок ⠿ слева от дела и перетащи его",11,muted,false);LinearLayout.LayoutParams dh=lp(-1,-2);dh.bottomMargin=dp(10);list.addView(dragHint,0,dh);
             boolean archived=page==2;
             int count=0,done=0;
             String today=dayKey(System.currentTimeMillis());
@@ -137,15 +138,18 @@ public class MainActivity extends Activity {
     }
     private void addCard(LinearLayout list,Item i) {
         if(i.kind.equals("separator")) {
-            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(12),dp(10),dp(12),dp(10));
+            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(6),dp(10),dp(12),dp(10));
+            TextView grip=text("⠿",22,muted,true);grip.setGravity(Gravity.CENTER);line.addView(grip,new LinearLayout.LayoutParams(dp(30),dp(40)));grip.setOnLongClickListener(v->{beginDrag(grip,i,line);return true;});
             View stripe=new View(this);stripe.setBackgroundColor(i.color);line.addView(stripe,new LinearLayout.LayoutParams(dp(4),dp(25)));
             TextView label=text(i.title,14,i.color,true);LinearLayout.LayoutParams t=lp(0,-2);t.weight=1;t.leftMargin=dp(10);line.addView(label,t);
             TextView edit=text("⋯",23,muted,true);line.addView(edit);edit.setOnClickListener(v->separatorActions(i));
-            line.setTag(i);line.setOnDragListener((view,event)->handleDrop(view,event));line.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(line);if(Build.VERSION.SDK_INT>=24)line.startDragAndDrop(data,shadow,i,0);else line.startDrag(data,shadow,i,0);return true;});
+            line.setTag(i);line.setOnDragListener((view,event)->handleDrop(view,event));
             LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(8);list.addView(line,p);return;
         }
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(round(surface,14));
+        card.setPadding(dp(6),dp(12),dp(12),dp(12));card.setBackground(round(surface,14));
+        TextView grip=text("⠿",22,muted,true);grip.setGravity(Gravity.CENTER);card.addView(grip,new LinearLayout.LayoutParams(dp(28),dp(44)));grip.setOnLongClickListener(v->{beginDrag(grip,i,card);return true;});
+        TextView emoji=text(i.emoji==null||i.emoji.isEmpty()?"📌":i.emoji,25,primary,false);emoji.setGravity(Gravity.CENTER);card.addView(emoji,new LinearLayout.LayoutParams(dp(38),dp(44)));emoji.setOnClickListener(v->chooseEmoji(i));
         boolean isDone=i.daily&&dayKey(System.currentTimeMillis()).equals(i.completedDate);
         if(i.completedAt>0)isDone=true;
         TextView check=text(isDone?"✓":"○",23,isDone?0xff78b88b:muted,true);check.setGravity(Gravity.CENTER);
@@ -159,7 +163,7 @@ public class MainActivity extends Activity {
         LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams badgesP=lp(-2,-2);badgesP.topMargin=dp(5);body.addView(badges,badgesP);TextView typeBadge=text(i.daily?"ЕЖЕДНЕВНО":"РАЗОВОЕ",9,0xffd7dce5,true);typeBadge.setPadding(dp(7),dp(4),dp(7),dp(4));typeBadge.setBackground(round(0xff414956,20));badges.addView(typeBadge);if(!i.category.isEmpty()){TextView categoryBadge=text(i.category,9,i.color,true);categoryBadge.setPadding(dp(7),dp(4),dp(7),dp(4));categoryBadge.setBackground(round(0xff38323a,20));LinearLayout.LayoutParams catp=lp(-2,-2);catp.leftMargin=dp(5);badges.addView(categoryBadge,catp);}
         TextView more=text("⋮",22,muted,true);card.addView(more);more.setOnClickListener(v->itemActions(i));
         card.setOnClickListener(v->showCreateDialog(i));
-        card.setTag(i);card.setOnDragListener((view,event)->handleDrop(view,event));card.setOnLongClickListener(v->{dragging=i;ClipData data=ClipData.newPlainText("item",i.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(card);if(Build.VERSION.SDK_INT>=24)card.startDragAndDrop(data,shadow,i,0);else card.startDrag(data,shadow,i,0);return true;});
+        card.setTag(i);card.setOnDragListener((view,event)->handleDrop(view,event));
         LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
     }
     private void complete(Item i) {
@@ -178,15 +182,21 @@ public class MainActivity extends Activity {
             else new AlertDialog.Builder(this).setMessage("Удалить дело без возможности восстановления?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{cancel(i);items.remove(i);save();showPage();}).show();
         }).show();
     }
+    private void beginDrag(View handle,Item item,View shadowView) {dragging=item;ClipData data=ClipData.newPlainText("item",item.id);View.DragShadowBuilder shadow=new View.DragShadowBuilder(shadowView);if(Build.VERSION.SDK_INT>=24)handle.startDragAndDrop(data,shadow,item,0);else handle.startDrag(data,shadow,item,0);}
+    private void chooseEmoji(Item item) {String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};new AlertDialog.Builder(this).setTitle("Иконка дела").setItems(emojis,(d,w)->{item.emoji=emojis[w];save();showPage();}).show();}
     private boolean handleDrop(View targetView,DragEvent event) {
+        if(event.getAction()==DragEvent.ACTION_DRAG_STARTED)return event.getLocalState() instanceof Item;
+        if(event.getAction()==DragEvent.ACTION_DRAG_ENTERED&&targetView.getTag() instanceof Item){targetView.setBackground(round(0xff45404a,14));return true;}
+        if(event.getAction()==DragEvent.ACTION_DRAG_EXITED&&targetView.getTag() instanceof Item){targetView.setBackground(round(surface,14));return true;}
         if(event.getAction()==DragEvent.ACTION_DROP&&event.getLocalState() instanceof Item&&targetView.getTag() instanceof Item) {
             Item source=(Item)event.getLocalState(),target=(Item)targetView.getTag();
             if(source!=target&&source.archived==target.archived) {
                 int from=items.indexOf(source),to=items.indexOf(target);
-                if(from>=0&&to>=0){items.remove(from);if(from<to)to--;items.add(to,source);save();showPage();}
+                if(from>=0&&to>=0){boolean after=event.getY()>targetView.getHeight()/2f;items.remove(from);if(from<to)to--;if(after)to++;to=Math.max(0,Math.min(to,items.size()));items.add(to,source);save();showPage();}
             }
-            dragging=null;
+            dragging=null;return true;
         }
+        if(event.getAction()==DragEvent.ACTION_DRAG_ENDED){if(targetView.getTag() instanceof Item)targetView.setBackground(round(surface,14));dragging=null;}
         return true;
     }
 
@@ -195,6 +205,7 @@ public class MainActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setPadding(dp(20),dp(5),dp(20),0);form.setOrientation(1);
         EditText title=field("Название дела");if(edit!=null)title.setText(edit.title);form.addView(title,lp(-1,dp(52)));
         EditText description=field("Описание (необязательно)");description.setMinLines(2);if(edit!=null)description.setText(edit.description);form.addView(description,lp(-1,dp(70)));
+        final String[] chosenEmoji={edit==null?"📌":(edit.emoji==null?"📌":edit.emoji)};Button emojiButton=new Button(this);emojiButton.setAllCaps(false);emojiButton.setText("Иконка дела: "+chosenEmoji[0]);form.addView(emojiButton,lp(-1,dp(46)));emojiButton.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Выбрать иконку").setItems(new String[]{"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"},(d,w)->{String[] emojis={"📌","💊","🏃","🚴","🔧","🏠","💼","🛒","📞","💧","📚","🎂","🧹","🚗","❤️","⭐","🎯","📝","🔔","✈️"};chosenEmoji[0]=emojis[w];emojiButton.setText("Иконка дела: "+chosenEmoji[0]);}).show());
         CheckBox daily=new CheckBox(this);daily.setText("Повторять ежедневно");daily.setTextColor(primary);if(edit!=null)daily.setChecked(edit.daily);form.addView(daily);
         EditText category=field("Метка / категория (необязательно)");if(edit!=null)category.setText(edit.category);form.addView(category,lp(-1,dp(50)));
         Button color=new Button(this);color.setText("Выбрать цвет метки");color.setAllCaps(false);form.addView(color,lp(-1,dp(44)));
@@ -205,8 +216,8 @@ public class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(edit==null?"Новое дело":"Изменить дело").setView(form).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
         dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{
             String name=title.getText().toString().trim();if(name.isEmpty()){title.setError("Укажи название");return;}
-            if(edit==null){Item i=new Item(UUID.randomUUID().toString(),name,description.getText().toString().trim(),selected.getTimeInMillis());i.daily=daily.isChecked();i.category=category.getText().toString().trim();i.color=chosen[0];items.add(i);schedule(i);}
-            else {cancel(edit);edit.title=name;edit.description=description.getText().toString().trim();edit.time=selected.getTimeInMillis();edit.daily=daily.isChecked();edit.category=category.getText().toString().trim();edit.color=chosen[0];edit.completedAt=0;edit.completedDate="";schedule(edit);}
+            if(edit==null){Item i=new Item(UUID.randomUUID().toString(),name,description.getText().toString().trim(),selected.getTimeInMillis());i.daily=daily.isChecked();i.category=category.getText().toString().trim();i.emoji=chosenEmoji[0];i.color=chosen[0];items.add(i);}
+            else {cancel(edit);edit.title=name;edit.description=description.getText().toString().trim();edit.time=selected.getTimeInMillis();edit.daily=daily.isChecked();edit.category=category.getText().toString().trim();edit.emoji=chosenEmoji[0];edit.color=chosen[0];edit.completedAt=0;edit.completedDate="";schedule(edit);}
             save();askForExactAlarmAccessIfNeeded();dialog.dismiss();showPage();
         }));dialog.show();
     }
@@ -254,7 +265,7 @@ public class MainActivity extends Activity {
         EditText archive=field("Заголовок Архива");archive.setText(archiveTitle);box.addView(archive,lp(-1,dp(52)));
         Button save=new Button(this);save.setText("Сохранить названия");save.setAllCaps(false);box.addView(save,lp(-1,dp(50)));
         save.setOnClickListener(v->{mainTitle=main.getText().toString().trim();archiveTitle=archive.getText().toString().trim();if(mainTitle.isEmpty())mainTitle="Мои напоминания";if(archiveTitle.isEmpty())archiveTitle="Кладбище нерешённых дел";save();showPage();});
-        TextView info=text("СиП · Потомыч и Сейчасыч\nВерсия 0.1.04",12,muted,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(24);box.addView(info,p);
+        TextView info=text("СиП · Потомыч и Сейчасыч\nВерсия 0.1.09",12,muted,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(24);box.addView(info,p);
     }
     private void emptyState(LinearLayout list,String message){TextView t=text(message,15,muted,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(35),0,dp(35));list.addView(t,lp(-1,-2));}
     private EditText field(String hint){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(primary);e.setHintTextColor(muted);e.setSingleLine(true);return e;}
