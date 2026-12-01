@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(8);card.addView(body,bp);
         TextView name=text(i.title,16,isDone?muted:primary,true);if(isDone)name.setPaintFlags(name.getPaintFlags()|16);body.addView(name);
         if(!i.description.isEmpty()){TextView desc=text(i.description,12,muted,false);desc.setMaxLines(2);body.addView(desc);}
-        TextView meta=text((i.daily?"↻ Ежедневно · ":"◷ ")+formatDate(i.time),11,muted,false);LinearLayout.LayoutParams mp=lp(-1,-2);mp.topMargin=dp(5);body.addView(meta,mp);
+        TextView meta=text(i.completedAt>0?"✓ Завершено: "+formatDate(i.completedAt):(i.daily?"↻ Ежедневно · ":"◷ ")+formatDate(i.time),11,muted,false);LinearLayout.LayoutParams mp=lp(-1,-2);mp.topMargin=dp(5);body.addView(meta,mp);
         LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams badgesP=lp(-2,-2);badgesP.topMargin=dp(5);body.addView(badges,badgesP);TextView typeBadge=text(i.daily?"ЕЖЕДНЕВНО":"РАЗОВОЕ",9,0xffd7dce5,true);typeBadge.setPadding(dp(7),dp(4),dp(7),dp(4));typeBadge.setBackground(round(0xff414956,20));badges.addView(typeBadge);if(!i.category.isEmpty()){TextView categoryBadge=text(i.category,9,i.color,true);categoryBadge.setPadding(dp(7),dp(4),dp(7),dp(4));categoryBadge.setBackground(round(0xff38323a,20));LinearLayout.LayoutParams catp=lp(-2,-2);catp.leftMargin=dp(5);badges.addView(categoryBadge,catp);}
         TextView more=text("⋮",22,muted,true);card.addView(more);more.setOnClickListener(v->itemActions(i));
         card.setOnClickListener(v->showCreateDialog(i));
@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
     }
     private void complete(Item i) {
-        if(i.daily) {long now=System.currentTimeMillis();String today=dayKey(now);i.completedDate=today;try{JSONArray history=new JSONArray(i.completionHistory);history.put(now);i.completionHistory=history.toString();}catch(Exception ignored){}save();showPage();}
+        if(i.daily) {long now=System.currentTimeMillis();String today=dayKey(now);if(today.equals(i.completedDate)){i.completedDate="";}else{i.completedDate=today;try{JSONArray history=new JSONArray(i.completionHistory);history.put(now);i.completionHistory=history.toString();}catch(Exception ignored){}}save();showPage();}
         else {cancel(i);i.completedAt=System.currentTimeMillis();save();showPage();}
     }
     private void itemActions(Item i) {
