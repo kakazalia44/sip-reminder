@@ -1,368 +1,244 @@
 package ru.sip.reminder;
 
-import android.app.Activity;
-import android.app.AlarmManager;
-import android.app.PendingIntent;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.content.Context;
-import android.content.Intent;
+import android.app.*;
+import android.content.*;
 import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.Build;
-import android.app.AlertDialog;
-import android.app.DatePickerDialog;
-import android.app.TimePickerDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import android.view.*;
+import android.widget.*;
+import org.json.*;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 
 public class MainActivity extends Activity {
-    private static final String PREFS = "sip_reminders";
-    private static final String KEY_ITEMS = "items";
-    private static final String CHANNEL_ID = "sip_reminders";
-    private static final int REQUEST_NOTIFICATIONS = 701;
-    private final int background = Color.rgb(17, 19, 24);
-    private final int surface = Color.rgb(29, 32, 39);
-    private final int primary = Color.rgb(239, 237, 232);
-    private final int muted = Color.rgb(157, 162, 172);
-    private LinearLayout list;
-    private TextView empty;
-    private final ArrayList<Reminder> reminders = new ArrayList<>();
+    private static final String PREFS="sip_reminders", KEY_ITEMS="items", CHANNEL_ID="sip_reminders";
+    private static final int REQUEST_NOTIFICATIONS=701;
+    private final int bg=Color.rgb(17,19,24), surface=Color.rgb(29,32,39), primary=Color.rgb(239,237,232), muted=Color.rgb(157,162,172), accent=Color.rgb(195,107,75);
+    private final ArrayList<Item> items=new ArrayList<>();
+    private LinearLayout root, content, nav;
+    private int page=0;
+    private String mainTitle="Мои напоминания", archiveTitle="Кладбище нерешённых дел";
+    private String[] navNames={"Текучка","Летопись","Архив","Пропасть","Цех"};
+    private final String[] categoryNames={"Личное","Работа","Дом","Здоровье","Покупки"};
+    private final int[] palette={0xff6aa6d8,0xff78b88b,0xffd69a55,0xffb28bd4,0xffd47c87,0xff8c9aa8};
+    private Calendar calendar=Calendar.getInstance();
 
-    private static class Reminder {
-        String id, title, description;
-        long time;
-        Reminder(String id, String title, String description, long time) {
-            this.id = id; this.title = title; this.description = description; this.time = time;
+    private static class Item {
+        String id,title,description,kind,category,completedDate;
+        long time,completedAt;
+        boolean daily,archived;
+        int color;
+        Item(String id,String title,String description,long time) {
+            this.id=id;this.title=title;this.description=description;this.time=time;
+            kind="task";category="";completedDate="";color=0xff6aa6d8;
         }
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(background);
-        createNotificationChannel();
-        loadReminders();
-        for (Reminder reminder : reminders) scheduleReminder(reminder);
-        requestNotificationPermission();
-        buildScreen();
+        getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        createNotificationChannel();load();requestNotificationPermission();
+        for(Item i:items) if(i.kind.equals("task")&&!i.archived&&i.completedAt==0) schedule(i);
+        render();
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(24), dp(22), dp(12));
-        root.setBackgroundColor(background);
+    private void load() {
+        android.content.SharedPreferences p=getSharedPreferences(PREFS,MODE_PRIVATE);
+        mainTitle=p.getString("main_title","Мои напоминания");
+        archiveTitle=p.getString("archive_title","Кладбище нерешённых дел");
+        try {
+            JSONArray a=new JSONArray(p.getString(KEY_ITEMS,"[]"));
+            for(int n=0;n<a.length();n++) {
+                JSONObject o=a.getJSONObject(n);
+                Item i=new Item(o.getString("id"),o.optString("title",""),o.optString("description",""),o.optLong("time"));
+                i.kind=o.optString("kind","task");i.daily=o.optBoolean("daily",false);i.archived=o.optBoolean("archived",false);
+                i.category=o.optString("category","");i.color=o.optInt("color",palette[0]);i.completedDate=o.optString("completedDate","");
+                i.completedAt=o.optLong("completedAt",0);items.add(i);
+            }
+        } catch(Exception ignored) {}
+    }
+    private void save() {
+        JSONArray a=new JSONArray();
+        try { for(Item i:items) {
+            JSONObject o=new JSONObject();o.put("id",i.id);o.put("title",i.title);o.put("description",i.description);o.put("time",i.time);
+            o.put("kind",i.kind);o.put("daily",i.daily);o.put("archived",i.archived);o.put("category",i.category);o.put("color",i.color);
+            o.put("completedDate",i.completedDate);o.put("completedAt",i.completedAt);a.put(o);
+        }}catch(Exception ignored){}
+        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putString(KEY_ITEMS,a.toString()).putString("main_title",mainTitle).putString("archive_title",archiveTitle).apply();
+    }
 
-        TextView title = text("Мои напоминания", 27, primary, true);
-        root.addView(title);
-        TextView subtitle = text("СиП · Потомыч и Сейчасыч", 13, muted, false);
-        LinearLayout.LayoutParams sub = params(-2, -2);
-        sub.topMargin = dp(5); sub.bottomMargin = dp(22);
-        root.addView(subtitle, sub);
-
-        ScrollView scroll = new ScrollView(this);
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        Button add = new Button(this);
-        add.setText("＋  Добавить напоминание");
-        add.setAllCaps(false);
-        add.setTextSize(15);
-        root.addView(add, params(-1, dp(54)));
-        add.setOnClickListener(v -> showCreateDialog());
+    private void render() {
+        root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(bg);
+        root.setPadding(dp(20),dp(18),dp(20),0);
+        content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);nav.setGravity(Gravity.CENTER);
+        nav.setPadding(0,dp(7),0,dp(7));nav.setBackgroundColor(bg);
+        root.addView(nav,new LinearLayout.LayoutParams(-1,dp(62)));
         setContentView(root);
-        renderList();
+        showPage();buildNav();
     }
-
-    private void renderList() {
-        list.removeAllViews();
-        if (reminders.isEmpty()) {
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setGravity(Gravity.CENTER);
-            card.setPadding(dp(18), dp(28), dp(18), dp(28));
-            card.setBackground(roundRect(surface, 16));
-            TextView symbol = text("⌛", 42, primary, false);
-            symbol.setGravity(Gravity.CENTER);
-            card.addView(symbol, params(-1, -2));
-            TextView message = text("Пока ничего не запланировано", 17, primary, true);
-            message.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams mp = params(-1, -2); mp.topMargin = dp(12);
-            card.addView(message, mp);
-            TextView hint = text("Добавь первое напоминание —\nПотомыч и Сейчасыч присмотрят за временем.", 13, muted, false);
-            hint.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams hp = params(-1, -2); hp.topMargin = dp(8);
-            card.addView(hint, hp);
-            list.addView(card);
-            return;
-        }
-        for (Reminder reminder : reminders) {
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(16), dp(14), dp(16), dp(14));
-            card.setBackground(roundRect(surface, 14));
-            TextView name = text(reminder.title, 17, primary, true);
-            card.addView(name);
-            if (!reminder.description.isEmpty()) {
-                TextView description = text(reminder.description, 13, muted, false);
-                description.setMaxLines(2);
-                LinearLayout.LayoutParams dp = params(-1, -2); dp.topMargin = dp(5);
-                card.addView(description, dp);
+    private void showPage() {
+        content.removeAllViews();
+        String heading=page==0?mainTitle:page==2?archiveTitle:page==1?"Летопись":page==3?"Пропасть":"Цех";
+        TextView title=text(heading,26,primary,true);content.addView(title);
+        TextView sub=text("СиП · Потомыч и Сейчасыч",12,muted,false);
+        LinearLayout.LayoutParams sp=lp(-2,-2);sp.topMargin=dp(4);sp.bottomMargin=dp(16);content.addView(sub,sp);
+        if(page==4){settingsPage();return;}
+        if(page==1){calendarPage();return;}
+        ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);scroll.addView(list);
+        content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(page==0||page==2) {
+            boolean archived=page==2;
+            int count=0,done=0;
+            String today=dayKey(System.currentTimeMillis());
+            for(Item i:items) if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){count++;if(i.daily&&today.equals(i.completedDate))done++;}
+            if(page==0) {
+                TextView progress=text("Сегодня сделано: "+done+" из "+count,13,muted,true);
+                LinearLayout.LayoutParams pp=lp(-1,-2);pp.bottomMargin=dp(12);list.addView(progress,pp);
             }
-            TextView when = text("◷  " + formatDate(reminder.time), 12, muted, false);
-            LinearLayout.LayoutParams wp = params(-1, -2); wp.topMargin = dp(9);
-            card.addView(when, wp);
-            card.setOnClickListener(v -> showDetails(reminder));
-            card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle("Удалить напоминание?")
-                        .setMessage(reminder.title)
-                        .setNegativeButton("Отмена", null)
-                        .setPositiveButton("Удалить", (d, w) -> {
-                            cancelReminder(reminder); reminders.remove(reminder); saveReminders(); renderList();
-                        }).show();
-                return true;
-            });
-            LinearLayout.LayoutParams cp = params(-1, -2);
-            cp.bottomMargin = dp(10);
-            list.addView(card, cp);
+            boolean any=false;
+            for(Item i:new ArrayList<>(items)) if(i.kind.equals("separator")&&i.archived==archived || i.kind.equals("task")&&i.archived==archived&&i.completedAt==0) {addCard(list,i);any=true;}
+            if(!any) emptyState(list,archived?"Здесь пока пусто":"Пока ничего не запланировано");
+            Button add=new Button(this);add.setText(archived?"＋ Добавить раздел":"＋ Добавить дело");add.setAllCaps(false);
+            LinearLayout.LayoutParams ap=lp(-1,dp(50));ap.topMargin=dp(10);content.addView(add,ap);
+            add.setOnClickListener(v->{if(archived)showSeparatorDialog(true,null);else showCreateDialog(null);});
+        } else if(page==3) {
+            boolean any=false;
+            ArrayList<Item> done=new ArrayList<>();
+            for(Item i:items)if(i.kind.equals("task")&&i.completedAt>0)done.add(i);
+            Collections.sort(done,(a,b)->Long.compare(b.completedAt,a.completedAt));
+            for(Item i:done){addCard(list,i);any=true;}
+            if(!any)emptyState(list,"Пока здесь нет завершённых дел");
         }
     }
-
-    private void showCreateDialog() {
-        Calendar selected = Calendar.getInstance();
-        selected.add(Calendar.HOUR_OF_DAY, 1);
-
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(22), dp(8), dp(22), 0);
-        EditText title = new EditText(this);
-        title.setSingleLine(true);
-        title.setHint("Например, позвонить врачу");
-        title.setTextColor(primary);
-        title.setHintTextColor(muted);
-        title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        form.addView(title, params(-1, dp(54)));
-
-        EditText description = new EditText(this);
-        description.setHint("Описание (необязательно)");
-        description.setTextColor(primary);
-        description.setHintTextColor(muted);
-        description.setMinLines(2);
-        description.setMaxLines(3);
-        description.setGravity(Gravity.TOP);
-        description.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        form.addView(description, params(-1, dp(76)));
-
-        Button dateButton = new Button(this);
-        dateButton.setAllCaps(false);
-        updateDateButton(dateButton, selected);
-        LinearLayout.LayoutParams dateParams = params(-1, dp(48));
-        dateParams.topMargin = dp(8);
-        form.addView(dateButton, dateParams);
-        dateButton.setOnClickListener(v -> {
-            DatePickerDialog datePicker = new DatePickerDialog(this, (view, year, month, day) -> {
-                selected.set(Calendar.YEAR, year);
-                selected.set(Calendar.MONTH, month);
-                selected.set(Calendar.DAY_OF_MONTH, day);
-                new TimePickerDialog(this, (timeView, hour, minute) -> {
-                    selected.set(Calendar.HOUR_OF_DAY, hour);
-                    selected.set(Calendar.MINUTE, minute);
-                    selected.set(Calendar.SECOND, 0);
-                    updateDateButton(dateButton, selected);
-                }, selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), true).show();
-                updateDateButton(dateButton, selected);
-            }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH));
-            datePicker.show();
-        });
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Новое напоминание")
-                .setView(form)
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Сохранить", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String name = title.getText().toString().trim();
-            if (name.isEmpty()) {
-                title.setError("Укажи название");
-                return;
-            }
-            if (selected.getTimeInMillis() <= System.currentTimeMillis()) {
-                new AlertDialog.Builder(this).setMessage("Выбранное время уже прошло. Выбери будущее время.")
-                        .setPositiveButton("Понятно", null).show();
-                return;
-            }
-            Reminder reminder = new Reminder(UUID.randomUUID().toString(), name,
-                    description.getText().toString().trim(), selected.getTimeInMillis());
-            reminders.add(reminder);
-            scheduleReminder(reminder);
-            saveReminders();
-            askForExactAlarmAccessIfNeeded();
-            renderList();
-            dialog.dismiss();
-        }));
-        dialog.show();
-    }
-
-    private void updateDateButton(Button button, Calendar calendar) {
-        button.setText("◷  " + formatDate(calendar.getTimeInMillis()));
-    }
-
-    private void showDetails(Reminder reminder) {
-        String message = reminder.description.isEmpty() ? formatDate(reminder.time)
-                : reminder.description + "\n\n" + formatDate(reminder.time);
-        new AlertDialog.Builder(this).setTitle(reminder.title).setMessage(message)
-                .setPositiveButton("Закрыть", null).show();
-    }
-
-
-    private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Напоминания СиП",
-                    NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Уведомления о запланированных делах");
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(channel);
+    private void buildNav() {
+        nav.removeAllViews();
+        String[] icons={"☑","▦","▤","⌄","⚙"};
+        for(int n=0;n<navNames.length;n++){
+            final int index=n;LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);
+            TextView ic=text(icons[n],19,n==page?accent:muted,true);ic.setGravity(Gravity.CENTER);
+            TextView label=text(navNames[n],10,n==page?primary:muted,n==page);label.setGravity(Gravity.CENTER);
+            cell.addView(ic);cell.addView(label);
+            cell.setOnClickListener(v->{page=index;showPage();buildNav();});
+            nav.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
         }
     }
-
-    private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+    private void addCard(LinearLayout list,Item i) {
+        if(i.kind.equals("separator")) {
+            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(12),dp(10),dp(12),dp(10));
+            View stripe=new View(this);stripe.setBackgroundColor(i.color);line.addView(stripe,new LinearLayout.LayoutParams(dp(4),dp(25)));
+            TextView label=text(i.title,14,i.color,true);LinearLayout.LayoutParams t=lp(0,-2);t.weight=1;t.leftMargin=dp(10);line.addView(label,t);
+            TextView edit=text("⋯",23,muted,true);line.addView(edit);edit.setOnClickListener(v->separatorActions(i));
+            line.setOnLongClickListener(v->{separatorActions(i);return true;});
+            LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(8);list.addView(line,p);return;
         }
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(12),dp(12),dp(12),dp(12));card.setBackground(round(surface,14));
+        boolean isDone=i.daily&&dayKey(System.currentTimeMillis()).equals(i.completedDate);
+        if(i.completedAt>0)isDone=true;
+        TextView check=text(isDone?"✓":"○",23,isDone?0xff78b88b:muted,true);check.setGravity(Gravity.CENTER);
+        card.addView(check,new LinearLayout.LayoutParams(dp(34),dp(40)));
+        check.setOnClickListener(v->complete(i));
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.leftMargin=dp(8);card.addView(body,bp);
+        TextView name=text(i.title,16,isDone?muted:primary,true);if(isDone)name.setPaintFlags(name.getPaintFlags()|16);body.addView(name);
+        if(!i.description.isEmpty()){TextView desc=text(i.description,12,muted,false);desc.setMaxLines(2);body.addView(desc);}
+        TextView meta=text((i.daily?"↻ Ежедневно · ":"◷ ")+formatDate(i.time),11,muted,false);LinearLayout.LayoutParams mp=lp(-1,-2);mp.topMargin=dp(5);body.addView(meta,mp);
+        if(!i.category.isEmpty()){TextView badge=text("◆ "+i.category,10,i.color,true);LinearLayout.LayoutParams cp=lp(-2,-2);cp.topMargin=dp(5);body.addView(badge,cp);}
+        TextView more=text("⋮",22,muted,true);card.addView(more);more.setOnClickListener(v->itemActions(i));
+        card.setOnClickListener(v->showCreateDialog(i));
+        card.setOnLongClickListener(v->{itemActions(i);return true;});
+        LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(9);list.addView(card,p);
     }
-
-    private void askForExactAlarmAccessIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
-            if (!manager.canScheduleExactAlarms()) {
-                new AlertDialog.Builder(this)
-                        .setTitle("Точные напоминания")
-                        .setMessage("Чтобы СиП мог показывать уведомления почти точно в выбранное время, разреши приложению «Будильники и напоминания» в настройках. Без разрешения Android может доставить уведомление с задержкой.")
-                        .setNegativeButton("Позже", null)
-                        .setPositiveButton("Открыть настройки", (d, w) -> {
-                            Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                    Uri.parse("package:" + getPackageName()));
-                            startActivity(intent);
-                        }).show();
-            }
-        }
+    private void complete(Item i) {
+        if(i.daily) {String today=dayKey(System.currentTimeMillis());i.completedDate=today;save();showPage();}
+        else {cancel(i);i.completedAt=System.currentTimeMillis();save();showPage();}
     }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (Build.VERSION.SDK_INT >= 31) {
-            AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
-            if (manager.canScheduleExactAlarms()) {
-                for (Reminder reminder : reminders) scheduleReminder(reminder);
-            }
-        }
+    private void itemActions(Item i) {
+        ArrayList<String> opts=new ArrayList<>();
+        if(i.completedAt>0)opts.add("Вернуть в текучку");else if(i.archived)opts.add("Вернуть в текучку");else opts.add("В архив");
+        opts.add("Изменить");opts.add("Удалить навсегда");
+        new AlertDialog.Builder(this).setTitle(i.title).setItems(opts.toArray(new String[0]),(d,w)->{
+            String s=opts.get(w);
+            if(s.equals("В архив")){i.archived=true;cancel(i);save();showPage();}
+            else if(s.equals("Вернуть в текучку")){i.archived=false;i.completedAt=0;i.completedDate="";if(i.time>System.currentTimeMillis())schedule(i);save();page=0;showPage();buildNav();}
+            else if(s.equals("Изменить"))showCreateDialog(i);
+            else new AlertDialog.Builder(this).setMessage("Удалить дело без возможности восстановления?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{cancel(i);items.remove(i);save();showPage();}).show();
+        }).show();
     }
-
-    private void scheduleReminder(Reminder reminder) {
-        if (reminder.time <= System.currentTimeMillis()) return;
-        AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
-        PendingIntent pending = reminderPendingIntent(reminder, PendingIntent.FLAG_UPDATE_CURRENT);
-        if (Build.VERSION.SDK_INT >= 31 && manager.canScheduleExactAlarms()) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.time, pending);
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.time, pending);
-        }
+    private void showCreateDialog(Item edit) {
+        Calendar selected=Calendar.getInstance();if(edit!=null)selected.setTimeInMillis(edit.time);else selected.add(Calendar.HOUR_OF_DAY,1);
+        LinearLayout form=new LinearLayout(this);form.setPadding(dp(20),dp(5),dp(20),0);form.setOrientation(1);
+        EditText title=field("Название дела");if(edit!=null)title.setText(edit.title);form.addView(title,lp(-1,dp(52)));
+        EditText description=field("Описание (необязательно)");description.setMinLines(2);if(edit!=null)description.setText(edit.description);form.addView(description,lp(-1,dp(70)));
+        CheckBox daily=new CheckBox(this);daily.setText("Повторять ежедневно");daily.setTextColor(primary);if(edit!=null)daily.setChecked(edit.daily);form.addView(daily);
+        EditText category=field("Метка / категория (необязательно)");if(edit!=null)category.setText(edit.category);form.addView(category,lp(-1,dp(50)));
+        Button color=new Button(this);color.setText("Выбрать цвет метки");color.setAllCaps(false);form.addView(color,lp(-1,dp(44)));
+        final int[] chosen={edit==null?palette[0]:edit.color};
+        color.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Цвет метки").setItems(new String[]{"Голубой","Зелёный","Оранжевый","Фиолетовый","Розовый","Серый"},(d,w)->{chosen[0]=palette[w];color.setText("Цвет выбран ✓");}).show());
+        Button date=new Button(this);date.setAllCaps(false);updateDate(date,selected);form.addView(date,lp(-1,dp(45)));
+        date.setOnClickListener(v->new DatePickerDialog(this,(dp,y,m,day)->{selected.set(y,m,day);new TimePickerDialog(this,(tp,h,min)->{selected.set(Calendar.HOUR_OF_DAY,h);selected.set(Calendar.MINUTE,min);updateDate(date,selected);},selected.get(Calendar.HOUR_OF_DAY),selected.get(Calendar.MINUTE),true).show();},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show());
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(edit==null?"Новое дело":"Изменить дело").setView(form).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();
+        dialog.setOnShowListener(v->dialog.getButton(-1).setOnClickListener(b->{
+            String name=title.getText().toString().trim();if(name.isEmpty()){title.setError("Укажи название");return;}
+            if(edit==null){Item i=new Item(UUID.randomUUID().toString(),name,description.getText().toString().trim(),selected.getTimeInMillis());i.daily=daily.isChecked();i.category=category.getText().toString().trim();i.color=chosen[0];items.add(i);schedule(i);}
+            else {cancel(edit);edit.title=name;edit.description=description.getText().toString().trim();edit.time=selected.getTimeInMillis();edit.daily=daily.isChecked();edit.category=category.getText().toString().trim();edit.color=chosen[0];edit.completedAt=0;edit.completedDate="";schedule(edit);}
+            save();askForExactAlarmAccessIfNeeded();dialog.dismiss();showPage();
+        }));dialog.show();
     }
-
-    private void cancelReminder(Reminder reminder) {
-        AlarmManager manager = (AlarmManager) getSystemService(ALARM_SERVICE);
-        PendingIntent pending = reminderPendingIntent(reminder, PendingIntent.FLAG_NO_CREATE);
-        if (pending != null) {
-            manager.cancel(pending);
-            pending.cancel();
-        }
+    private void showSeparatorDialog(boolean archived,Item edit) {
+        EditText label=field("Название разделителя");if(edit!=null)label.setText(edit.title);
+        final int[] c={edit==null?palette[0]:edit.color};
+        new AlertDialog.Builder(this).setTitle("Разделитель").setView(label).setNeutralButton("Цвет",(d,w)->new AlertDialog.Builder(this).setItems(new String[]{"Голубой","Зелёный","Оранжевый","Фиолетовый","Розовый","Серый"},(x,y)->{c[0]=palette[y];showSeparatorDialog(archived,edit);}).show())
+        .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{String s=label.getText().toString().trim();if(s.isEmpty())return;if(edit==null){Item i=new Item(UUID.randomUUID().toString(),s,"",0);i.kind="separator";i.archived=archived;i.color=c[0];items.add(i);}else{edit.title=s;edit.color=c[0];}save();showPage();}).show();
     }
-
-    private PendingIntent reminderPendingIntent(Reminder reminder, int extraFlags) {
-        Intent intent = new Intent(this, ReminderReceiver.class);
-        intent.putExtra("id", reminder.id);
-        intent.putExtra("title", reminder.title);
-        intent.putExtra("description", reminder.description);
-        int flags = extraFlags;
-        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-        return PendingIntent.getBroadcast(this, reminder.id.hashCode(), intent, flags);
+    private void separatorActions(Item i){new AlertDialog.Builder(this).setTitle(i.title).setItems(new String[]{"Изменить","Удалить"},(d,w)->{if(w==0)showSeparatorDialog(i.archived,i);else{items.remove(i);save();showPage();}}).show();}
+    private void calendarPage() {
+        LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);Button prev=new Button(this),next=new Button(this);prev.setText("‹");next.setText("›");
+        TextView month=text(new SimpleDateFormat("LLLL yyyy",new Locale("ru")).format(calendar.getTime()),16,primary,true);month.setGravity(Gravity.CENTER);
+        controls.addView(prev);controls.addView(month,new LinearLayout.LayoutParams(0,dp(48),1));controls.addView(next);content.addView(controls);
+        prev.setOnClickListener(v->{calendar.add(Calendar.MONTH,-1);showPage();});next.setOnClickListener(v->{calendar.add(Calendar.MONTH,1);showPage();});
+        Calendar c=(Calendar)calendar.clone();c.set(Calendar.DAY_OF_MONTH,1);int first=(c.get(Calendar.DAY_OF_WEEK)+5)%7;int days=c.getActualMaximum(Calendar.DAY_OF_MONTH);
+        GridLayout grid=new GridLayout(this);grid.setColumnCount(7);String[] wd={"Пн","Вт","Ср","Чт","Пт","Сб","Вс"};
+        for(String d:wd){TextView t=text(d,11,muted,true);t.setGravity(Gravity.CENTER);grid.addView(t,new GridLayout.LayoutParams());}
+        for(int x=0;x<first;x++)grid.addView(new TextView(this),new GridLayout.LayoutParams());
+        for(int day=1;day<=days;day++){final int n=day;TextView t=text(""+day,13,primary,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(10),0,dp(10));t.setBackground(round(surface,8));GridLayout.LayoutParams gp=new GridLayout.LayoutParams();gp.width=0;gp.columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f);gp.setMargins(dp(2),dp(2),dp(2),dp(2));grid.addView(t,gp);}
+        LinearLayout.LayoutParams gp=lp(-1,-2);gp.topMargin=dp(12);content.addView(grid,gp);
+        TextView hint=text("Дела на выбранную дату отображаются в списке ниже.",12,muted,false);LinearLayout.LayoutParams hp=lp(-1,-2);hp.topMargin=dp(14);content.addView(hint,hp);
+        ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);scroll.addView(list);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0){Calendar ic=Calendar.getInstance();ic.setTimeInMillis(i.time);if(ic.get(Calendar.YEAR)==calendar.get(Calendar.YEAR)&&ic.get(Calendar.MONTH)==calendar.get(Calendar.MONTH))addCard(list,i);}
     }
-
-    private void loadReminders() {
-        reminders.clear();
-        try {
-            JSONArray array = new JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ITEMS, "[]"));
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject item = array.getJSONObject(i);
-                reminders.add(new Reminder(item.getString("id"), item.getString("title"),
-                        item.optString("description", ""), item.getLong("time")));
-            }
-        } catch (Exception ignored) { reminders.clear(); }
+    private void settingsPage() {
+        ScrollView scroll=new ScrollView(this);LinearLayout box=new LinearLayout(this);box.setOrientation(1);scroll.addView(box);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView h=text("Названия разделов",16,primary,true);box.addView(h);
+        EditText main=field("Заголовок Текучки");main.setText(mainTitle);box.addView(main,lp(-1,dp(52)));
+        EditText archive=field("Заголовок Архива");archive.setText(archiveTitle);box.addView(archive,lp(-1,dp(52)));
+        Button save=new Button(this);save.setText("Сохранить названия");save.setAllCaps(false);box.addView(save,lp(-1,dp(50)));
+        save.setOnClickListener(v->{mainTitle=main.getText().toString().trim();archiveTitle=archive.getText().toString().trim();if(mainTitle.isEmpty())mainTitle="Мои напоминания";if(archiveTitle.isEmpty())archiveTitle="Кладбище нерешённых дел";save();showPage();});
+        TextView info=text("СиП · Потомыч и Сейчасыч\nВерсия 0.1.04",12,muted,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(24);box.addView(info,p);
     }
-
-    private void saveReminders() {
-        JSONArray array = new JSONArray();
-        try {
-            for (Reminder item : reminders) {
-                JSONObject object = new JSONObject();
-                object.put("id", item.id);
-                object.put("title", item.title);
-                object.put("description", item.description);
-                object.put("time", item.time);
-                array.put(object);
-            }
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_ITEMS, array.toString()).apply();
-        } catch (Exception ignored) { }
-    }
-
-    private String formatDate(long time) {
-        return new SimpleDateFormat("d MMM, HH:mm", new Locale("ru")).format(new Date(time));
-    }
-
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value); view.setTextSize(size); view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return view;
-    }
-
-    private LinearLayout.LayoutParams params(int width, int height) {
-        return new LinearLayout.LayoutParams(width, height);
-    }
-
-    private GradientDrawable roundRect(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color); drawable.setCornerRadius(dp(radius));
-        return drawable;
-    }
-
-    private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density);
-    }
+    private void emptyState(LinearLayout list,String message){TextView t=text(message,15,muted,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(35),0,dp(35));list.addView(t,lp(-1,-2));}
+    private EditText field(String hint){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(primary);e.setHintTextColor(muted);e.setSingleLine(true);return e;}
+    private void updateDate(Button b,Calendar c){b.setText("◷  "+formatDate(c.getTimeInMillis()));}
+    private void createNotificationChannel(){if(Build.VERSION.SDK_INT>=26){NotificationChannel ch=new NotificationChannel(CHANNEL_ID,"Напоминания СиП",NotificationManager.IMPORTANCE_HIGH);((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);}}
+    private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},REQUEST_NOTIFICATIONS);}
+    private void askForExactAlarmAccessIfNeeded(){if(Build.VERSION.SDK_INT>=31){AlarmManager m=(AlarmManager)getSystemService(ALARM_SERVICE);if(!m.canScheduleExactAlarms())new AlertDialog.Builder(this).setTitle("Точные напоминания").setMessage("Разреши СиП точные будильники и напоминания, чтобы уведомления приходили вовремя.").setNegativeButton("Позже",null).setPositiveButton("Настройки",(d,w)->startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())))).show();}}
+    private void schedule(Item i){if(i.kind.equals("separator")||i.archived||i.completedAt>0||i.time<=System.currentTimeMillis())return;AlarmManager m=(AlarmManager)getSystemService(ALARM_SERVICE);PendingIntent p=pending(i,PendingIntent.FLAG_UPDATE_CURRENT);if(Build.VERSION.SDK_INT>=31&&m.canScheduleExactAlarms())m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,i.time,p);else m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,i.time,p);}
+    private void cancel(Item i){AlarmManager m=(AlarmManager)getSystemService(ALARM_SERVICE);PendingIntent p=pending(i,PendingIntent.FLAG_NO_CREATE);if(p!=null){m.cancel(p);p.cancel();}}
+    private PendingIntent pending(Item i,int f){Intent in=new Intent(this,ReminderReceiver.class);in.putExtra("id",i.id);in.putExtra("title",i.title);in.putExtra("description",i.description);int flags=f;if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;return PendingIntent.getBroadcast(this,i.id.hashCode(),in,flags);}
+    @Override protected void onResume(){super.onResume();if(items!=null)for(Item i:items)if(i.kind.equals("task")&&!i.archived&&i.completedAt==0)schedule(i);}
+    private String dayKey(long t){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date(t));}
+    private String formatDate(long t){return new SimpleDateFormat("d MMM, HH:mm",new Locale("ru")).format(new Date(t));}
+    private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w,h);}
+    private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
 }
