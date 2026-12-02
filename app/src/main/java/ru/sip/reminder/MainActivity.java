@@ -157,10 +157,9 @@ public class MainActivity extends Activity {
         if(!i.description.isEmpty()){TextView desc=text(i.description,12,muted,false);desc.setMaxLines(2);LinearLayout.LayoutParams dp=lp(-1,-2);dp.topMargin=dp(2);body.addView(desc,dp);}
         TextView meta=text(i.completedAt>0?"✓ Завершено: "+formatDate(i.completedAt):(i.daily?"↻ Ежедневно · ":"◷ ")+formatDate(i.time),11,muted,false);LinearLayout.LayoutParams mp=lp(-1,-2);mp.topMargin=dp(5);body.addView(meta,mp);
         LinearLayout badges=new LinearLayout(this);badges.setOrientation(LinearLayout.HORIZONTAL);badges.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams badgesP=lp(-2,-2);badgesP.topMargin=dp(5);body.addView(badges,badgesP);TextView typeBadge=text(i.daily?"ЕЖЕДНЕВНО":"РАЗОВОЕ",9,0xffd7dce5,true);typeBadge.setPadding(dp(7),dp(4),dp(7),dp(4));typeBadge.setBackground(round(0xff414956,20));badges.addView(typeBadge);if(!i.category.isEmpty()){TextView categoryBadge=text(i.category,9,i.color,true);categoryBadge.setPadding(dp(7),dp(4),dp(7),dp(4));categoryBadge.setBackground(round(0xff38323a,20));LinearLayout.LayoutParams catp=lp(-2,-2);catp.leftMargin=dp(5);badges.addView(categoryBadge,catp);}
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);actions.setGravity(Gravity.RIGHT);card.addView(actions,new LinearLayout.LayoutParams(dp(58),dp(86)));
-        LinearLayout topActions=new LinearLayout(this);topActions.setOrientation(LinearLayout.HORIZONTAL);topActions.setGravity(Gravity.CENTER_VERTICAL|Gravity.RIGHT);actions.addView(topActions,new LinearLayout.LayoutParams(-1,dp(38)));
-        TextView grip=text("⠿",24,muted,true);grip.setGravity(Gravity.CENTER);topActions.addView(grip,new LinearLayout.LayoutParams(dp(30),dp(38)));grip.setOnLongClickListener(v->{beginDrag(grip,i,card);return true;});grip.setContentDescription("Перетащить дело");
-        TextView more=text("⋮",24,muted,true);more.setGravity(Gravity.CENTER);topActions.addView(more,new LinearLayout.LayoutParams(dp(26),dp(38)));more.setOnClickListener(v->itemActions(i));more.setContentDescription("Меню дела: редактировать или перенести");
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);actions.setGravity(Gravity.RIGHT);card.addView(actions,new LinearLayout.LayoutParams(dp(58),dp(100)));
+        TextView transfer=text("⇄",23,muted,true);transfer.setGravity(Gravity.CENTER);actions.addView(transfer,new LinearLayout.LayoutParams(dp(34),dp(32)));transfer.setOnClickListener(v->transferItem(i));transfer.setContentDescription(i.archived||i.completedAt>0?"Вернуть в текучку":"Перенести в архив");
+        TextView edit=text("✎",21,muted,true);edit.setGravity(Gravity.CENTER);actions.addView(edit,new LinearLayout.LayoutParams(dp(34),dp(32)));edit.setOnClickListener(v->showCreateDialog(i));edit.setContentDescription("Редактировать дело");
         View spacer=new View(this);actions.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
         TextView check=text(isDone?"✓":"",20,isDone?Color.WHITE:muted,true);check.setGravity(Gravity.CENTER);GradientDrawable checkBox=round(isDone?0xff78b88b:Color.TRANSPARENT,5);if(!isDone)checkBox.setStroke(dp(2),muted);check.setBackground(checkBox);LinearLayout.LayoutParams checkP=new LinearLayout.LayoutParams(dp(30),dp(30));checkP.gravity=Gravity.RIGHT;actions.addView(check,checkP);check.setOnClickListener(v->complete(i));check.setContentDescription("Отметить выполнение");
         card.setOnClickListener(v->showCreateDialog(i));
@@ -170,6 +169,10 @@ public class MainActivity extends Activity {
     private void complete(Item i) {
         if(i.daily) {long now=System.currentTimeMillis();String today=dayKey(now);if(today.equals(i.completedDate)){i.completedDate="";}else{i.completedDate=today;try{JSONArray history=new JSONArray(i.completionHistory);history.put(now);i.completionHistory=history.toString();}catch(Exception ignored){}}save();showPage();}
         else {cancel(i);i.completedAt=System.currentTimeMillis();save();showPage();}
+    }
+    private void transferItem(Item i) {
+        if(i.completedAt>0||i.archived){i.archived=false;i.completedAt=0;i.completedDate="";if(i.time>System.currentTimeMillis())schedule(i);save();page=0;showPage();buildNav();}
+        else {i.archived=true;cancel(i);save();showPage();}
     }
     private void itemActions(Item i) {
         ArrayList<String> opts=new ArrayList<>();
