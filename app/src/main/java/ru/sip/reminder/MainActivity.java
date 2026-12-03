@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p=lp(-1,-2);p.bottomMargin=dp(8);list.addView(line,p);return;
         }
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(12),dp(12),dp(10),dp(12));card.setMinimumHeight(dp(112));card.setBackground(round(surface,14));
+        card.setPadding(dp(12),dp(14),dp(10),dp(14));card.setMinimumHeight(dp(138));card.setBackground(round(surface,14));
         TextView emoji=text(i.emoji==null||i.emoji.isEmpty()?"📌":i.emoji,56,primary,false);emoji.setGravity(Gravity.CENTER);card.addView(emoji,new LinearLayout.LayoutParams(dp(76),dp(82)));emoji.setOnClickListener(v->chooseEmoji(i));emoji.setContentDescription("Изменить эмодзи");
         boolean isDone=i.daily&&dayKey(System.currentTimeMillis()).equals(i.completedDate);
         if(i.completedAt>0)isDone=true;
