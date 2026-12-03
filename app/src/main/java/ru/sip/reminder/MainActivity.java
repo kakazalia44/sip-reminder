@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
         EditText archive=field("Заголовок Архива");archive.setText(archiveTitle);box.addView(archive,lp(-1,dp(52)));
         Button save=new Button(this);save.setText("Сохранить названия");save.setAllCaps(false);box.addView(save,lp(-1,dp(50)));
         save.setOnClickListener(v->{mainTitle=main.getText().toString().trim();archiveTitle=archive.getText().toString().trim();if(mainTitle.isEmpty())mainTitle="Мои напоминания";if(archiveTitle.isEmpty())archiveTitle="Кладбище нерешённых дел";save();showPage();});
-        TextView info=text("СиП · Сейчасыч и Потомыч\nВерсия 0.1.12",12,muted,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(24);box.addView(info,p);
+        TextView info=text("СиП · Сейчасыч и Потомыч\nВерсия 0.1.13",12,muted,false);LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(24);box.addView(info,p);
     }
     private void emptyState(LinearLayout list,String message){TextView t=text(message,15,muted,false);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(35),0,dp(35));list.addView(t,lp(-1,-2));}
     private EditText field(String hint){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(primary);e.setHintTextColor(muted);e.setSingleLine(true);return e;}
