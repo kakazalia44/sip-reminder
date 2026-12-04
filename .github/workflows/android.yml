@@ -1,4 +1,4 @@
-name: Android build
+name: Android build # artifact naming aligned with app version
 on:
   push:
     branches: [ main, 'feature/**' ]
